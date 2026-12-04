@@ -1,0 +1,91 @@
+package com.example.rasp
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
+import java.time.Duration
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+class ScheduleWidget : AppWidgetProvider() {
+    override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) = render(c, m, ids)
+
+    override fun onReceive(c: Context, i: Intent) {
+        super.onReceive(c, i)
+        if (i.action == Intent.ACTION_TIME_CHANGED || i.action == Intent.ACTION_TIMEZONE_CHANGED) {
+            val m = AppWidgetManager.getInstance(c)
+            render(c, m, m.getAppWidgetIds(ComponentName(c, ScheduleWidget::class.java)))
+        }
+    }
+
+    private fun render(c: Context, m: AppWidgetManager, ids: IntArray) {
+        if (ids.isEmpty()) return
+        val now = LocalDateTime.now()
+        val t = now.toLocalTime()
+        val today = now.toLocalDate()
+        val day = DAYS[now.dayOfWeek] ?: emptyList()
+        val cur = day.indices.firstOrNull { t >= SLOTS[it].first && t < SLOTS[it].second } ?: -1
+        val nxt = if (cur >= 0) cur + 1 else day.indices.firstOrNull { t < SLOTS[it].first } ?: -1
+        val fmt = DateTimeFormatter.ofPattern("HH:mm")
+        fun hm(x: LocalTime) = x.format(fmt)
+        val v = RemoteViews(c.packageName, R.layout.widget)
+        var trigger: LocalDateTime
+
+        if (cur >= 0) {
+            val (s, e) = SLOTS[cur]
+            val (name, info) = day[cur]
+            v.setTextViewText(R.id.head, "Сейчас · ${cur + 1}-й урок")
+            v.setTextViewText(R.id.name, name)
+            v.setTextViewText(R.id.time, "${hm(s)}–${hm(e)} · $info")
+            v.setViewVisibility(R.id.timer, View.VISIBLE)
+            v.setViewVisibility(R.id.bar, View.VISIBLE)
+            v.setChronometerCountDown(R.id.timer, true)
+            v.setChronometer(R.id.timer, SystemClock.elapsedRealtime() + Duration.between(t, e).toMillis(), "осталось %s", true)
+            v.setProgressBar(R.id.bar, Duration.between(s, e).toMinutes().toInt(), Duration.between(s, t).toMinutes().toInt(), false)
+            trigger = minOf(today.atTime(e), now.plusMinutes(1))
+        } else {
+            v.setViewVisibility(R.id.timer, View.GONE)
+            v.setViewVisibility(R.id.bar, View.GONE)
+            v.setTextViewText(R.id.head, when {
+                day.isEmpty() -> "Выходной"
+                nxt == 0 -> "Уроки ещё не начались"
+                nxt > 0 -> "Перемена"
+                else -> "Уроки закончились"
+            })
+            v.setTextViewText(R.id.name, "")
+            v.setTextViewText(R.id.time, "")
+            trigger = if (nxt >= 0) today.atTime(SLOTS[nxt].first) else today.plusDays(1).atStartOfDay().plusMinutes(1)
+        }
+
+        val nextText = if (nxt >= 0 && nxt < day.size) {
+            "Далее: ${day[nxt].first} · ${hm(SLOTS[nxt].first)} · ${day[nxt].second}"
+        } else {
+            var d = today.plusDays(1)
+            while (DAYS[d.dayOfWeek] == null) d = d.plusDays(1)
+            "Дальше · ${d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale("ru"))}: ${DAYS[d.dayOfWeek]!![0].first} · ${hm(SLOTS[0].first)}"
+        }
+        v.setTextViewText(R.id.next, nextText)
+
+        val pi = PendingIntent.getBroadcast(
+            c, 0,
+            Intent(c, ScheduleWidget::class.java).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        v.setOnClickPendingIntent(R.id.root, pi)
+        c.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
+            AlarmManager.RTC, trigger.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1000, pi
+        )
+        ids.forEach { m.updateAppWidget(it, v) }
+    }
+}
