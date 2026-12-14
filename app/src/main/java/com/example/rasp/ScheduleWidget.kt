@@ -36,12 +36,17 @@ class ScheduleWidget : AppWidgetProvider() {
         val day = DAYS[now.dayOfWeek] ?: emptyList()
         val cur = day.indices.firstOrNull { t >= SLOTS[it].first && t < SLOTS[it].second } ?: -1
         val nxt = if (cur >= 0) cur + 1 else day.indices.firstOrNull { t < SLOTS[it].first } ?: -1
+        val showFullDay = cur < 0 && nxt == 0
         val fmt = DateTimeFormatter.ofPattern("HH:mm")
         fun hm(x: LocalTime) = x.format(fmt)
         val v = RemoteViews(c.packageName, R.layout.widget)
         var trigger: LocalDateTime
 
         if (cur >= 0) {
+            v.setViewVisibility(R.id.daySchedule, View.GONE)
+            v.setViewVisibility(R.id.name, View.VISIBLE)
+            v.setViewVisibility(R.id.time, View.VISIBLE)
+            v.setViewVisibility(R.id.next, View.VISIBLE)
             val (s, e) = SLOTS[cur]
             val (name, info) = day[cur]
             v.setTextViewText(R.id.head, "Сейчас · ${cur + 1}-й урок")
@@ -53,12 +58,30 @@ class ScheduleWidget : AppWidgetProvider() {
             v.setChronometer(R.id.timer, SystemClock.elapsedRealtime() + Duration.between(t, e).toMillis(), "осталось %s", true)
             v.setProgressBar(R.id.bar, Duration.between(s, e).toMinutes().toInt(), Duration.between(s, t).toMinutes().toInt(), false)
             trigger = minOf(today.atTime(e), now.plusMinutes(1))
+        } else if (showFullDay) {
+            // До первого звонка показываем все уроки, а не только ближайший.
+            v.setViewVisibility(R.id.timer, View.GONE)
+            v.setViewVisibility(R.id.bar, View.GONE)
+            v.setViewVisibility(R.id.name, View.GONE)
+            v.setViewVisibility(R.id.time, View.GONE)
+            v.setViewVisibility(R.id.next, View.GONE)
+            v.setViewVisibility(R.id.daySchedule, View.VISIBLE)
+            v.setTextViewText(R.id.head, "Расписание на сегодня")
+            val fullSchedule = day.mapIndexed { index, lesson ->
+                val (start, end) = SLOTS[index]
+                "${index + 1}. ${hm(start)}–${hm(end)}  ${lesson.first}"
+            }.joinToString("\n")
+            v.setTextViewText(R.id.daySchedule, fullSchedule)
+            trigger = today.atTime(SLOTS[0].first)
         } else {
+            v.setViewVisibility(R.id.daySchedule, View.GONE)
+            v.setViewVisibility(R.id.name, View.VISIBLE)
+            v.setViewVisibility(R.id.time, View.VISIBLE)
+            v.setViewVisibility(R.id.next, View.VISIBLE)
             v.setViewVisibility(R.id.timer, View.GONE)
             v.setViewVisibility(R.id.bar, View.GONE)
             v.setTextViewText(R.id.head, when {
                 day.isEmpty() -> "Выходной"
-                nxt == 0 -> "Уроки ещё не начались"
                 nxt > 0 -> "Перемена"
                 else -> "Уроки закончились"
             })
@@ -82,10 +105,10 @@ class ScheduleWidget : AppWidgetProvider() {
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        v.setOnClickPendingIntent(R.id.root, pi)
         c.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
             AlarmManager.RTC, trigger.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1000, pi
         )
+        v.setOnClickPendingIntent(R.id.root, pi)
         ids.forEach { m.updateAppWidget(it, v) }
     }
 }
