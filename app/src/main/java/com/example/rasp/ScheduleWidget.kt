@@ -50,6 +50,17 @@ class ScheduleWidget : AppWidgetProvider() {
         val fmt = DateTimeFormatter.ofPattern("HH:mm")
         fun hm(x: LocalTime) = x.format(fmt)
         val v = RemoteViews(c.packageName, R.layout.widget)
+        val chosenTextColor = WidgetStyle.textColor(c)
+        listOf(R.id.head, R.id.daySchedule, R.id.name, R.id.time, R.id.timer, R.id.next).forEach { viewId ->
+            v.setTextColor(viewId, chosenTextColor)
+        }
+        val customBackground = WidgetStyle.background(c)
+        if (customBackground != null) {
+            v.setImageViewBitmap(R.id.backgroundImage, customBackground)
+            v.setViewVisibility(R.id.backgroundImage, View.VISIBLE)
+        } else {
+            v.setViewVisibility(R.id.backgroundImage, View.GONE)
+        }
         var trigger: LocalDateTime
         if (cur >= 0) {
             val lesson = day[cur]
