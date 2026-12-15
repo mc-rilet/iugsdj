@@ -20,118 +20,82 @@ import java.util.Locale
 
 class ScheduleWidget : AppWidgetProvider() {
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) = render(c, m, ids)
-
     override fun onReceive(c: Context, i: Intent) {
         super.onReceive(c, i)
-        if (i.action == Intent.ACTION_TIME_CHANGED || i.action == Intent.ACTION_TIMEZONE_CHANGED) {
+        if (i.action == Intent.ACTION_TIME_CHANGED || i.action == Intent.ACTION_TIMEZONE_CHANGED ||
+            i.action == "com.example.rasp.SCHEDULE_CHANGED") {
             val m = AppWidgetManager.getInstance(c)
             render(c, m, m.getAppWidgetIds(ComponentName(c, ScheduleWidget::class.java)))
         }
     }
-
-    private fun nextSchoolDate(from: LocalDate): LocalDate {
+    private fun nextSchoolDate(from: LocalDate, data: Map<java.time.DayOfWeek, List<Lesson>>): LocalDate {
         var date = from.plusDays(1)
-        while (DAYS[date.dayOfWeek].isNullOrEmpty()) date = date.plusDays(1)
+        while (data[date.dayOfWeek].isNullOrEmpty()) date = date.plusDays(1)
         return date
     }
-
     private fun render(c: Context, m: AppWidgetManager, ids: IntArray) {
         if (ids.isEmpty()) return
-        val now = LocalDateTime.now()
-        val t = now.toLocalTime()
-        val today = now.toLocalDate()
-        val day = DAYS[today.dayOfWeek] ?: emptyList()
-        val cur = day.indices.firstOrNull { t >= SLOTS[it].first && t < SLOTS[it].second } ?: -1
-        val nxt = if (cur >= 0) cur + 1 else day.indices.firstOrNull { t < SLOTS[it].first } ?: -1
-
-        // Before the first lesson show today's complete timetable.
-        // After the final lesson (and on weekends), preview the next school day.
+        val data = ScheduleStore.read(c)
+        val now = LocalDateTime.now(); val t = now.toLocalTime(); val today = now.toLocalDate()
+        val day = data[today.dayOfWeek].orEmpty()
+        val cur = day.indices.firstOrNull { t >= day[it].startTime() && t < day[it].endTime() } ?: -1
+        val nxt = if (cur >= 0) cur + 1 else day.indices.firstOrNull { t < day[it].startTime() } ?: -1
         val previewDate = when {
-            day.isEmpty() -> nextSchoolDate(today)
+            day.isEmpty() -> nextSchoolDate(today, data)
             cur < 0 && nxt == 0 -> today
-            cur < 0 && nxt == -1 -> nextSchoolDate(today)
+            cur < 0 && nxt == -1 -> nextSchoolDate(today, data)
             else -> null
         }
-        val previewLessons = previewDate?.let { DAYS[it.dayOfWeek] ?: emptyList() } ?: emptyList()
-
+        val preview = previewDate?.let { data[it.dayOfWeek].orEmpty() }.orEmpty()
         val fmt = DateTimeFormatter.ofPattern("HH:mm")
         fun hm(x: LocalTime) = x.format(fmt)
         val v = RemoteViews(c.packageName, R.layout.widget)
         var trigger: LocalDateTime
-
         if (cur >= 0) {
-            v.setViewVisibility(R.id.daySchedule, View.GONE)
-            v.setViewVisibility(R.id.name, View.VISIBLE)
-            v.setViewVisibility(R.id.time, View.VISIBLE)
-            v.setViewVisibility(R.id.next, View.VISIBLE)
-            val (s, e) = SLOTS[cur]
-            val (name, info) = day[cur]
+            val lesson = day[cur]
+            v.setViewVisibility(R.id.daySchedule, View.GONE); v.setViewVisibility(R.id.name, View.VISIBLE)
+            v.setViewVisibility(R.id.time, View.VISIBLE); v.setViewVisibility(R.id.next, View.VISIBLE)
             v.setTextViewText(R.id.head, "Сейчас · ${cur + 1}-й урок")
-            v.setTextViewText(R.id.name, name)
-            v.setTextViewText(R.id.time, "${hm(s)}–${hm(e)} · $info")
-            v.setViewVisibility(R.id.timer, View.VISIBLE)
-            v.setViewVisibility(R.id.bar, View.VISIBLE)
+            v.setTextViewText(R.id.name, lesson.subject)
+            v.setTextViewText(R.id.time, "${hm(lesson.startTime())}–${hm(lesson.endTime())} · ${lesson.details}")
+            v.setViewVisibility(R.id.timer, View.VISIBLE); v.setViewVisibility(R.id.bar, View.VISIBLE)
             v.setChronometerCountDown(R.id.timer, true)
-            v.setChronometer(R.id.timer, SystemClock.elapsedRealtime() + Duration.between(t, e).toMillis(), "осталось %s", true)
-            v.setProgressBar(R.id.bar, Duration.between(s, e).toMinutes().toInt(), Duration.between(s, t).toMinutes().toInt(), false)
-            trigger = minOf(today.atTime(e), now.plusMinutes(1))
-        } else if (previewDate != null && previewLessons.isNotEmpty()) {
-            v.setViewVisibility(R.id.timer, View.GONE)
-            v.setViewVisibility(R.id.bar, View.GONE)
-            v.setViewVisibility(R.id.name, View.GONE)
-            v.setViewVisibility(R.id.time, View.GONE)
-            v.setViewVisibility(R.id.next, View.GONE)
-            v.setViewVisibility(R.id.daySchedule, View.VISIBLE)
-
+            v.setChronometer(R.id.timer, SystemClock.elapsedRealtime() + Duration.between(t, lesson.endTime()).toMillis(), "осталось %s", true)
+            v.setProgressBar(R.id.bar, Duration.between(lesson.startTime(), lesson.endTime()).toMinutes().toInt(),
+                Duration.between(lesson.startTime(), t).toMinutes().toInt(), false)
+            trigger = minOf(today.atTime(lesson.endTime()), now.plusMinutes(1))
+        } else if (previewDate != null && preview.isNotEmpty()) {
+            v.setViewVisibility(R.id.timer, View.GONE); v.setViewVisibility(R.id.bar, View.GONE)
+            v.setViewVisibility(R.id.name, View.GONE); v.setViewVisibility(R.id.time, View.GONE)
+            v.setViewVisibility(R.id.next, View.GONE); v.setViewVisibility(R.id.daySchedule, View.VISIBLE)
             val dayName = previewDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale("ru"))
-                .replaceFirstChar { it.titlecase(Locale("ru")) }
-            val heading = when {
-                previewDate == today -> "Расписание на сегодня"
-                previewDate == today.plusDays(1) -> "Расписание на завтра"
-                else -> "Расписание на день · $dayName"
-            }
-            v.setTextViewText(R.id.head, heading)
-
-            val fullSchedule = previewLessons.mapIndexed { index, lesson ->
-                val (start, end) = SLOTS[index]
-                "${index + 1}. ${hm(start)}–${hm(end)}  ${lesson.first}"
-            }.joinToString("\n")
-            v.setTextViewText(R.id.daySchedule, fullSchedule)
-
-            trigger = if (previewDate == today) today.atTime(SLOTS[0].first)
+            v.setTextViewText(R.id.head, if (previewDate == today) "Расписание на сегодня" else "Расписание на день · $dayName")
+            v.setTextViewText(R.id.daySchedule, preview.mapIndexed { index, lesson ->
+                "${index + 1}. ${lesson.start}–${lesson.end}  ${lesson.subject}"
+            }.joinToString("\n"))
+            trigger = if (previewDate == today) today.atTime(preview.first().startTime())
                 else previewDate.atStartOfDay().plusMinutes(1)
         } else {
-            v.setViewVisibility(R.id.daySchedule, View.GONE)
-            v.setViewVisibility(R.id.name, View.VISIBLE)
-            v.setViewVisibility(R.id.time, View.VISIBLE)
-            v.setViewVisibility(R.id.next, View.VISIBLE)
-            v.setViewVisibility(R.id.timer, View.GONE)
-            v.setViewVisibility(R.id.bar, View.GONE)
+            v.setViewVisibility(R.id.daySchedule, View.GONE); v.setViewVisibility(R.id.name, View.VISIBLE)
+            v.setViewVisibility(R.id.time, View.VISIBLE); v.setViewVisibility(R.id.next, View.VISIBLE)
+            v.setViewVisibility(R.id.timer, View.GONE); v.setViewVisibility(R.id.bar, View.GONE)
             v.setTextViewText(R.id.head, if (nxt > 0) "Перемена" else "Расписание на день")
-            v.setTextViewText(R.id.name, "")
-            v.setTextViewText(R.id.time, "")
+            v.setTextViewText(R.id.name, ""); v.setTextViewText(R.id.time, "")
             trigger = today.plusDays(1).atStartOfDay().plusMinutes(1)
         }
-
-        val nextText = if (nxt >= 0 && nxt < day.size) {
-            "Далее: ${day[nxt].first} · ${hm(SLOTS[nxt].first)} · ${day[nxt].second}"
-        } else {
-            val nextDate = nextSchoolDate(today)
-            val nextDay = DAYS[nextDate.dayOfWeek].orEmpty()
-            "Дальше · ${nextDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale("ru"))}: ${nextDay.firstOrNull()?.first.orEmpty()} · ${hm(SLOTS[0].first)}"
-        }
+        val nextText = if (nxt >= 0 && nxt < day.size) "Далее: ${day[nxt].subject} · ${day[nxt].start} · ${day[nxt].details}"
+            else {
+                val d = nextSchoolDate(today, data); val next = data[d.dayOfWeek].orEmpty().firstOrNull()
+                "Дальше · ${d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale("ru"))}: ${next?.subject.orEmpty()} · ${next?.start.orEmpty()}"
+            }
         v.setTextViewText(R.id.next, nextText)
-
-        val pi = PendingIntent.getBroadcast(
-            c, 0,
+        val pi = PendingIntent.getBroadcast(c, 0,
             Intent(c, ScheduleWidget::class.java).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         v.setOnClickPendingIntent(R.id.root, pi)
-        c.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
-            AlarmManager.RTC, trigger.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1000, pi
-        )
+        c.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC,
+            trigger.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1000, pi)
         ids.forEach { m.updateAppWidget(it, v) }
     }
 }
