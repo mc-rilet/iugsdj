@@ -236,7 +236,7 @@ class MainActivity : ComponentActivity() {
             .setPositiveButton("Сохранить цвет") { _, _ ->
                 try {
                     val raw = colorInput.text.toString().trim()
-                    val normalized = if (raw.startsWith("#")) raw else "#\${raw}"
+                    val normalized = if (raw.startsWith("#")) raw else "#" + raw
                     val color = Color.parseColor(normalized)
                     WidgetStyle.setTextColor(this, color)
                     updateWidget()
