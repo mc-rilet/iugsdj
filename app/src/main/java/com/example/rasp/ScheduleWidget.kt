@@ -107,7 +107,7 @@ class ScheduleWidget : AppWidgetProvider() {
             v.setViewVisibility(R.id.next, View.VISIBLE)
             v.setViewVisibility(R.id.timer, View.GONE)
             v.setViewVisibility(R.id.bar, View.GONE)
-            v.setTextViewText(R.id.head, "Расписание на день")
+            v.setTextViewText(R.id.head, if (nxt > 0) "Перемена" else "Расписание на день")
             v.setTextViewText(R.id.name, "")
             v.setTextViewText(R.id.time, "")
             trigger = today.plusDays(1).atStartOfDay().plusMinutes(1)
