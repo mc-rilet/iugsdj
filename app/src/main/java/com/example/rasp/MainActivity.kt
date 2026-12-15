@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
@@ -25,6 +26,17 @@ class MainActivity : ComponentActivity() {
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val openFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importUri(uri)
+    }
+    private val openBackground = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openInputStream(uri)?.let { WidgetStyle.saveBackground(this, it) }
+                updateWidget()
+                Toast.makeText(this, "Фон виджета изменён", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(this, "Не удалось загрузить изображение", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +62,10 @@ class MainActivity : ComponentActivity() {
         } }, LinearLayout.LayoutParams(0, dp(48), 1f))
         actions.addView(Button(this).apply { text = "Обновить виджет"; setOnClickListener { updateWidget(); Toast.makeText(this@MainActivity, "Виджет обновлён", Toast.LENGTH_SHORT).show() } }, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(actions)
+        root.addView(Button(this).apply {
+            text = "Оформление виджета"
+            setOnClickListener { showAppearanceDialog() }
+        })
         dayButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(dayButtons) }
         root.addView(horizontal)
@@ -198,6 +214,43 @@ class MainActivity : ComponentActivity() {
         selectedDay = parsed.keys.first()
         renderDays(); renderLessons()
         Toast.makeText(this, "Импортировано дней: ${parsed.size}. Проверь распознавание и обнови виджет.", Toast.LENGTH_LONG).show()
+    }
+
+
+    private fun showAppearanceDialog() {
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        fields.addView(text("Цвет текста в HEX (например, #292321 или #FFFFFF)", 13f))
+        val colorInput = EditText(this).apply {
+            hint = "#292321"
+            setSingleLine(true)
+            setText(String.format("#%08X", WidgetStyle.textColor(this@MainActivity)))
+        }
+        fields.addView(colorInput)
+        AlertDialog.Builder(this)
+            .setTitle("Оформление виджета")
+            .setMessage("Можно поставить любую картинку из галереи и выбрать цвет текста. Для фото обычно лучше подходит белый цвет.")
+            .setView(fields)
+            .setPositiveButton("Сохранить цвет") { _, _ ->
+                try {
+                    val raw = colorInput.text.toString().trim()
+                    val normalized = if (raw.startsWith("#")) raw else "#\${raw}"
+                    val color = Color.parseColor(normalized)
+                    WidgetStyle.setTextColor(this, color)
+                    updateWidget()
+                    Toast.makeText(this, "Цвет текста сохранён", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Введи цвет в формате #RRGGBB или #AARRGGBB", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNeutralButton("Выбрать фон") { _, _ -> openBackground.launch(arrayOf("image/*")) }
+            .setNegativeButton("Убрать фото") { _, _ ->
+                WidgetStyle.clearBackground(this)
+                updateWidget()
+            }
+            .show()
     }
 
     private fun updateWidget() {
