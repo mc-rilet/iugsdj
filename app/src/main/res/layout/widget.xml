@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="7dp"
+    android:padding="5dp"
     android:background="@drawable/bg">
 
     <TextView
@@ -20,8 +20,8 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="1dp"
         android:textColor="#292321"
-        android:textSize="10sp"
-        android:lineSpacingExtra="0dp"
+        android:textSize="11sp"
+        android:lineSpacingExtra="-2dp"
         android:includeFontPadding="false"
         android:maxLines="8"
         android:visibility="gone" />
