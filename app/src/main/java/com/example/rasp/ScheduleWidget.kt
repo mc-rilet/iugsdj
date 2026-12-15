@@ -81,7 +81,7 @@ class ScheduleWidget : AppWidgetProvider() {
             v.setViewVisibility(R.id.timer, View.GONE); v.setViewVisibility(R.id.bar, View.GONE)
             v.setTextViewText(R.id.head, if (nxt > 0) "Перемена" else "Расписание на день")
             v.setTextViewText(R.id.name, ""); v.setTextViewText(R.id.time, "")
-            trigger = today.plusDays(1).atStartOfDay().plusMinutes(1)
+            trigger = if (nxt >= 0) today.atTime(day[nxt].startTime()) else nextSchoolDate(today, data).atStartOfDay().plusMinutes(1)
         }
         val nextText = if (nxt >= 0 && nxt < day.size) "Далее: ${day[nxt].subject} · ${day[nxt].start} · ${day[nxt].details}"
             else {
