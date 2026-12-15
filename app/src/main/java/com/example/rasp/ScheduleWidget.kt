@@ -58,8 +58,10 @@ class ScheduleWidget : AppWidgetProvider() {
         if (customBackground != null) {
             v.setImageViewBitmap(R.id.backgroundImage, customBackground)
             v.setViewVisibility(R.id.backgroundImage, View.VISIBLE)
+            v.setViewVisibility(R.id.backgroundOverlay, View.VISIBLE)
         } else {
             v.setViewVisibility(R.id.backgroundImage, View.GONE)
+            v.setViewVisibility(R.id.backgroundOverlay, View.GONE)
         }
         var trigger: LocalDateTime
         if (cur >= 0) {
