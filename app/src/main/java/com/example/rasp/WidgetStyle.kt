@@ -9,7 +9,7 @@ object WidgetStyle {
     private const val PREFS = "widget_style"
     private const val TEXT_COLOR = "text_color"
     private const val BACKGROUND = "background_file"
-    private const val DEFAULT_COLOR = 0xFFFFFFFF.toInt()
+    private const val DEFAULT_COLOR = 0xFF292321.toInt()
 
     fun textColor(context: Context): Int =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(TEXT_COLOR, DEFAULT_COLOR)
