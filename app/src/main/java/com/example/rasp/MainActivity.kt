@@ -1,6 +1,6 @@
 package com.example.rasp
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
@@ -18,7 +18,7 @@ import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.Locale
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private var selectedDay = DayOfWeek.MONDAY
     private lateinit var content: LinearLayout
     private lateinit var dayButtons: LinearLayout
