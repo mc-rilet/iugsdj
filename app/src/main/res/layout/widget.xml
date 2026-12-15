@@ -3,8 +3,9 @@
     android:background="@drawable/bg">
     <ImageView android:id="@+id/backgroundImage" android:layout_width="match_parent"
         android:layout_height="match_parent" android:scaleType="centerCrop" android:visibility="gone" />
-    <View android:id="@+id/backgroundOverlay" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:background="#66000000" android:visibility="gone" />
+    <ImageView android:id="@+id/backgroundOverlay" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#66000000" android:contentDescription="@null" android:scaleType="fitXY"
+        android:visibility="gone" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="vertical" android:padding="5dp">
         <TextView android:id="@+id/head" android:layout_width="match_parent" android:layout_height="wrap_content"
